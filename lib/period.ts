@@ -143,6 +143,22 @@ export function parseWeekRange(v: unknown): string | null {
 }
 
 /**
+ * Suy ra tuần thiếu TỪ CHÍNH KHÓA đã lưu (không cần metadata) — dùng cho data cũ.
+ * Khóa tuần cũ lưu dải ngày thô; nếu khóa không trọn Thứ 2–CN → trả dải ngày thực
+ * để hiện "!". Khóa đã chuẩn hóa (Mon–Sun) → null (coi như đủ; tuần mới thiếu dựa
+ * vào metadata).
+ */
+export function weekKeyShortfall(key: string): string | null {
+  const w = parseWeekKey(key);
+  if (!w) return null;
+  const { start, end } = isoWeekBounds(w.start);
+  const full = w.start.getTime() === start.getTime() && w.end.getTime() === end.getTime();
+  if (full) return null;
+  const sameYear = w.start.getUTCFullYear() === w.end.getUTCFullYear();
+  return `${sameYear ? dm(w.start) : dmy(w.start)} - ${dmy(w.end)}`;
+}
+
+/**
  * Như parseWeekRange nhưng kèm trạng thái đủ/thiếu của tuần:
  * - key: khóa tuần ISO chuẩn hóa.
  * - complete: dải ngày trong file có phủ trọn Thứ 2–CN không.

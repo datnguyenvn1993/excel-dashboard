@@ -13,6 +13,7 @@ import {
   periodRange,
   periodSortValue,
   periodsMultiYear,
+  weekKeyShortfall,
 } from "@/lib/period";
 import { usePartnerDirectory } from "@/lib/usePartnerDirectory";
 import AppNav from "@/components/AppNav";
@@ -78,6 +79,19 @@ export default function Dashboard({ kind = "month", dataset, onImportNew }: Dash
     return { index, partners, metricsPresent, allMonths, multiYear: periodsMultiYear(kind, allMonths) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataset, dirVersion, kind]);
+
+  // Tuần thiếu dữ liệu để hiện "!": gộp cờ từ metadata (import mới) VỚI suy luận
+  // từ chính khóa tuần (bắt được cả data cũ chưa chuẩn hóa, không cần import lại).
+  const weekIncomplete = useMemo(() => {
+    if (kind !== "week") return undefined;
+    const out: Record<string, string> = { ...(dataset?.incomplete ?? {}) };
+    for (const k of allMonths) {
+      if (out[k]) continue;
+      const short = weekKeyShortfall(k);
+      if (short) out[k] = short;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }, [kind, dataset, allMonths]);
 
   // ── Filter state ──────────────────────────────────────────────────────────
   const [selMiens, setSelMiens] = useState<Set<string>>(new Set());
@@ -469,7 +483,7 @@ export default function Dashboard({ kind = "month", dataset, onImportNew }: Dash
             multiYear={multiYear}
             miens={miens}
             sumFor={sumByMien}
-            incomplete={dataset?.incomplete}
+            incomplete={weekIncomplete}
           />
         )}
 
@@ -485,7 +499,7 @@ export default function Dashboard({ kind = "month", dataset, onImportNew }: Dash
           multiYear={monthColsMultiYear}
           getValue={getMienValue}
           placeholder={!hasData}
-          incomplete={dataset?.incomplete}
+          incomplete={weekIncomplete}
           csvFileName={`kpi-${kind === "week" ? "tuan" : "thang"}-theo-mien.csv`}
         />
         <PivotTable
@@ -499,7 +513,7 @@ export default function Dashboard({ kind = "month", dataset, onImportNew }: Dash
           multiYear={monthColsMultiYear}
           getValue={getPartnerValue}
           placeholder={!hasData}
-          incomplete={dataset?.incomplete}
+          incomplete={weekIncomplete}
           csvFileName={`kpi-${kind === "week" ? "tuan" : "thang"}-theo-hang.csv`}
         />
 
