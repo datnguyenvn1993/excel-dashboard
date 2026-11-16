@@ -24,6 +24,8 @@ interface PivotTableProps {
   placeholder?: boolean; // chưa có dữ liệu → hiển thị khung trống
   sortable?: boolean; // mặc định true
   csvFileName?: string; // có thì hiện nút Xuất CSV (xuất đúng những gì bảng đang hiển thị)
+  // Tuần thiếu dữ liệu: key kỳ → dải ngày thực; cột đó hiện dấu "!".
+  incomplete?: Record<string, string>;
 }
 
 type SortDir = "desc" | "asc";
@@ -65,6 +67,7 @@ export default function PivotTable({
   placeholder,
   sortable = true,
   csvFileName,
+  incomplete,
 }: PivotTableProps) {
   const canSort = sortable && !placeholder;
   const [sort, setSort] = useState<SortState | null>(null);
@@ -199,18 +202,31 @@ export default function PivotTable({
               <th className={`${th} border-r min-w-[210px]`}>Chỉ số</th>
               {months.map((m) => {
                 const active = sort?.col === "month" && sort.month === m;
+                const lack = kind === "week" ? incomplete?.[m] : undefined;
                 return (
                   <th
                     key={m}
                     onClick={() => canSort && clickHeader({ col: "month", month: m })}
-                    title={`${periodTitle(kind, m)}${canSort ? ` · bấm để sắp xếp theo ${sortMetric}` : ""}`}
+                    title={`${periodTitle(kind, m)}${
+                      lack ? ` · ⚠ Thiếu dữ liệu: chỉ có ${lack} (đủ phải trọn Thứ 2–CN)` : ""
+                    }${canSort ? ` · bấm để sắp xếp theo ${sortMetric}` : ""}`}
                     className={`${th} min-w-[96px] ${canSort ? "cursor-pointer select-none hover:bg-gray-200" : ""} ${
                       active ? "text-teal-700" : ""
                     }`}
                   >
-                    {periodLabel(kind, m, multiYear)}
+                    <span className="inline-flex items-center gap-0.5">
+                      {periodLabel(kind, m, multiYear)}
+                      {lack && (
+                        <span
+                          className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-400 text-white text-[9px] font-bold leading-none"
+                          title={`Tuần thiếu dữ liệu: chỉ có ${lack} (đủ phải trọn Thứ 2–CN)`}
+                        >
+                          !
+                        </span>
+                      )}
+                    </span>
                     {kind === "week" && (
-                      <div className="text-[9px] font-normal text-gray-400 leading-tight">
+                      <div className={`text-[9px] font-normal leading-tight ${lack ? "text-amber-600" : "text-gray-400"}`}>
                         {periodRange(kind, m)}
                       </div>
                     )}

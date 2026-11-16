@@ -91,11 +91,25 @@ export const PERIOD_UNIT: Record<PeriodKind, string> = { month: "tháng", week: 
 
 // ─── Parse giá trị cột kỳ trong file import ──────────────────────────────────
 
+/** Thứ 2 (đầu tuần ISO) của tuần chứa ngày d, theo UTC. */
+function mondayOf(d: Date): Date {
+  const day = d.getUTCDay() || 7; // CN = 7
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - (day - 1)));
+}
+
+/** Cặp Thứ 2 – Chủ nhật của tuần ISO chứa ngày d. */
+function isoWeekBounds(d: Date): { start: Date; end: Date } {
+  const start = mondayOf(d);
+  const end = new Date(start.getTime() + 6 * 86400000);
+  return { start, end };
+}
+
 /**
- * Tuần: "05/01 - 11/01/2026", "29/12 - 04/01/2026" (năm của ngày đầu tự lùi 1 khi vắt năm),
- * "29/12/2025 - 04/01/2026", "2026-01-05 - 2026-01-11". Trả về khóa "YYYY-MM-DD_YYYY-MM-DD".
+ * Parse dải ngày thô trong file thành {start, end} (UTC), CHƯA chuẩn hóa.
+ * Chấp nhận: "05/01 - 11/01/2026", "29/12 - 04/01/2026" (năm ngày đầu tự lùi khi
+ * vắt năm), "29/12/2025 - 04/01/2026", "2026-01-05 - 2026-01-11".
  */
-export function parseWeekRange(v: unknown): string | null {
+function parseRangeRaw(v: unknown): { start: Date; end: Date } | null {
   const s = String(v ?? "").trim().replace(/[–—~]|\bto\b|đến/g, "-");
   let m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s*-\s*(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (m) {
@@ -104,14 +118,45 @@ export function parseWeekRange(v: unknown): string | null {
     const startY = y1 ? +y1 : +m1 > +m2 ? endY - 1 : endY;
     const start = utc(startY, +m1, +d1);
     const end = utc(endY, +m2, +d2);
-    if (start && end && start <= end) return `${iso(start)}_${iso(end)}`;
+    if (start && end && start <= end) return { start, end };
     return null;
   }
   m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s*-\s*(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (m) {
     const start = utc(+m[1], +m[2], +m[3]);
     const end = utc(+m[4], +m[5], +m[6]);
-    if (start && end && start <= end) return `${iso(start)}_${iso(end)}`;
+    if (start && end && start <= end) return { start, end };
   }
   return null;
+}
+
+/**
+ * Khóa tuần CHUẨN HÓA về tuần ISO (Thứ 2–CN) của ngày đầu dải: "YYYY-MM-DD_YYYY-MM-DD".
+ * Nhờ vậy mọi lần import cùng một tuần (dù query phủ 3 hay 7 ngày) đều cho CÙNG một khóa
+ * → upsert ghi đè đúng và chỉ có 1 cột cho mỗi tuần.
+ */
+export function parseWeekRange(v: unknown): string | null {
+  const r = parseRangeRaw(v);
+  if (!r) return null;
+  const { start, end } = isoWeekBounds(r.start);
+  return `${iso(start)}_${iso(end)}`;
+}
+
+/**
+ * Như parseWeekRange nhưng kèm trạng thái đủ/thiếu của tuần:
+ * - key: khóa tuần ISO chuẩn hóa.
+ * - complete: dải ngày trong file có phủ trọn Thứ 2–CN không.
+ * - actualRange: dải ngày thực trong file (hiện tooltip khi thiếu).
+ */
+export function weekCoverage(
+  v: unknown
+): { key: string; complete: boolean; actualRange: string } | null {
+  const r = parseRangeRaw(v);
+  if (!r) return null;
+  const { start, end } = isoWeekBounds(r.start);
+  const key = `${iso(start)}_${iso(end)}`;
+  const complete = r.start.getTime() === start.getTime() && r.end.getTime() === end.getTime();
+  const sameYear = r.start.getUTCFullYear() === r.end.getUTCFullYear();
+  const actualRange = `${sameYear ? dm(r.start) : dmy(r.start)} - ${dmy(r.end)}`;
+  return { key, complete, actualRange };
 }

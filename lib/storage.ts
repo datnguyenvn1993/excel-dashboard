@@ -76,7 +76,8 @@ function buildDataset(
   rows: KpiRow[],
   fileName: string,
   uploadedAt: string,
-  kind: PeriodKind
+  kind: PeriodKind,
+  incomplete?: Record<string, string>
 ): KpiDataset {
   const monthSet = new Set<string>();
   const partnerSet = new Set<string>();
@@ -91,6 +92,7 @@ function buildDataset(
     fileName,
     uploadedAt,
     rowCount: rows.length,
+    incomplete: incomplete && Object.keys(incomplete).length ? incomplete : undefined,
   };
 }
 
@@ -110,6 +112,7 @@ export async function fetchServerData(
     rows: CompactRow[];
     fileName: string;
     uploadedAt: string;
+    incomplete?: Record<string, string>;
   };
   if (!json.rows || json.rows.length === 0) return null;
   const rows: KpiRow[] = json.rows.map(([partnerId, month, metric, value]) => ({
@@ -118,7 +121,7 @@ export async function fetchServerData(
     metric: canonicalMetric(metric),
     value,
   }));
-  return buildDataset(rows, json.fileName, json.uploadedAt, kind);
+  return buildDataset(rows, json.fileName, json.uploadedAt, kind, json.incomplete);
 }
 
 /**
@@ -129,7 +132,9 @@ export async function uploadToServer(
   rows: KpiRow[],
   fileName: string,
   onProgress?: (done: number, total: number) => void,
-  kind: PeriodKind = "month"
+  kind: PeriodKind = "month",
+  // Chỉ dùng cho tuần: mọi tuần có trong file + các tuần thiếu (key → dải ngày thực).
+  weekMeta?: { importedWeeks: string[]; incomplete: Record<string, string> }
 ): Promise<{ inserted: number; updated: number }> {
   let inserted = 0;
   let updated = 0;
@@ -141,8 +146,10 @@ export async function uploadToServer(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         rows: chunk.map((r) => [r.partnerId, r.month, r.metric, r.value]),
-        // Chỉ ghi tên file khi lô cuối thành công.
+        // Chỉ ghi tên file + meta tuần khi lô cuối thành công.
         fileName: isLast ? fileName : undefined,
+        importedWeeks: isLast ? weekMeta?.importedWeeks : undefined,
+        incomplete: isLast ? weekMeta?.incomplete : undefined,
       }),
     });
     if (!res.ok) {

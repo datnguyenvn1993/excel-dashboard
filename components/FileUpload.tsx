@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { KpiDataset, KpiRow } from "@/types/data";
 import { fetchServerData, saveData, uploadToServer } from "@/lib/storage";
-import { PeriodKind, parseWeekRange } from "@/lib/period";
+import { PeriodKind, weekCoverage } from "@/lib/period";
 import { canonicalMetric } from "@/lib/metrics";
 import { decodeCsv, normText } from "@/lib/text";
 
@@ -138,10 +138,29 @@ export default function FileUpload({ onUploaded, onClose, kind = "month" }: File
 
         // Khử trùng trong file theo (partner, tháng, chỉ số): dòng sau ghi đè dòng trước.
         const byKey = new Map<string, KpiRow>();
+        // Tuần: theo dõi tuần nào đã import và tuần nào thiếu dữ liệu (chưa trọn Thứ 2–CN).
+        const importedWeeks = new Set<string>();
+        const completeWeeks = new Set<string>();
+        const incomplete: Record<string, string> = {};
 
         for (const raw of rawRows) {
           const partnerId = String(raw[kPartner] ?? "").trim();
-          const month = kind === "week" ? parseWeekRange(raw[kMonth]) : normMonth(raw[kMonth]);
+          let month: string | null;
+          if (kind === "week") {
+            const cov = weekCoverage(raw[kMonth]);
+            month = cov?.key ?? null;
+            if (cov) {
+              importedWeeks.add(cov.key);
+              if (cov.complete) {
+                completeWeeks.add(cov.key);
+                delete incomplete[cov.key];
+              } else if (!completeWeeks.has(cov.key)) {
+                incomplete[cov.key] = cov.actualRange;
+              }
+            }
+          } else {
+            month = normMonth(raw[kMonth]);
+          }
           const metric = canonicalMetric(normText(String(raw[kMetric] ?? "")));
           const value = parseNumber(raw[kValue]);
           if (!partnerId || !month || !metric || value === null) continue;
@@ -173,7 +192,10 @@ export default function FileUpload({ onUploaded, onClose, kind = "month" }: File
             rows,
             file.name,
             (done, total) => setStatus(`Đang lưu lên server ${done}/${total} dòng...`),
-            kind
+            kind,
+            kind === "week"
+              ? { importedWeeks: Array.from(importedWeeks), incomplete }
+              : undefined
           );
         } catch (e) {
           console.error("Upload error:", e);

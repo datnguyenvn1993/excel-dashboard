@@ -49,4 +49,7 @@ export interface KpiDataset {
   fileName: string;
   uploadedAt: string; // ISO
   rowCount: number;
+  // Chỉ dùng cho KPI tuần: các tuần thiếu dữ liệu (chưa phủ trọn Thứ 2–CN),
+  // map khóa tuần → dải ngày thực đã có ("05/01 - 09/01/2026"). Dùng để hiện "!".
+  incomplete?: Record<string, string>;
 }

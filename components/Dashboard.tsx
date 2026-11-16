@@ -469,6 +469,7 @@ export default function Dashboard({ kind = "month", dataset, onImportNew }: Dash
             multiYear={multiYear}
             miens={miens}
             sumFor={sumByMien}
+            incomplete={dataset?.incomplete}
           />
         )}
 
@@ -484,6 +485,7 @@ export default function Dashboard({ kind = "month", dataset, onImportNew }: Dash
           multiYear={monthColsMultiYear}
           getValue={getMienValue}
           placeholder={!hasData}
+          incomplete={dataset?.incomplete}
           csvFileName={`kpi-${kind === "week" ? "tuan" : "thang"}-theo-mien.csv`}
         />
         <PivotTable
@@ -497,6 +499,7 @@ export default function Dashboard({ kind = "month", dataset, onImportNew }: Dash
           multiYear={monthColsMultiYear}
           getValue={getPartnerValue}
           placeholder={!hasData}
+          incomplete={dataset?.incomplete}
           csvFileName={`kpi-${kind === "week" ? "tuan" : "thang"}-theo-hang.csv`}
         />
 

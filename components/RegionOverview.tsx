@@ -28,6 +28,8 @@ interface RegionOverviewProps {
   miens: string[]; // thứ tự hiển thị
   // Tổng một chỉ số (cộng dồn) của các hãng đang lọc thuộc miền, trong tháng.
   sumFor: (mien: string, metric: string, month: string) => number | undefined;
+  // Tuần thiếu dữ liệu: key kỳ → dải ngày thực; kỳ đó hiện dấu "!".
+  incomplete?: Record<string, string>;
 }
 
 type Point = { mien: string; revenue?: number; trips?: number };
@@ -67,6 +69,7 @@ export default function RegionOverview({
   miens,
   sumFor,
   kind = "month",
+  incomplete,
 }: RegionOverviewProps) {
   const latest = months[months.length - 1] ?? "";
   const [month, setMonth] = useState(latest);
@@ -98,6 +101,14 @@ export default function RegionOverview({
             {month && kind === "week" && (
               <span className="ml-1 font-normal text-gray-400">({periodRange(kind, month)})</span>
             )}
+            {month && kind === "week" && incomplete?.[month] && (
+              <span
+                className="ml-1 inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-400 text-white text-[10px] font-bold align-middle"
+                title={`Tuần thiếu dữ liệu: chỉ có ${incomplete[month]} (đủ phải trọn Thứ 2–CN)`}
+              >
+                !
+              </span>
+            )}
           </h2>
           <p className="text-xs text-gray-500 mt-0.5">
             Cột: Doanh thu ({fmtRevenue(totalRevenue)}) · Đường: Tổng cuốc ({fmtTrips(totalTrips)})
@@ -115,7 +126,9 @@ export default function RegionOverview({
               .reverse()
               .map((m) => (
                 <option key={m} value={m}>
-                  {periodLabel(kind, m, multiYear)} ({periodRange(kind, m)}){m === latest ? " · mới nhất" : ""}
+                  {periodLabel(kind, m, multiYear)} ({periodRange(kind, m)})
+                  {kind === "week" && incomplete?.[m] ? " ⚠ thiếu" : ""}
+                  {m === latest ? " · mới nhất" : ""}
                 </option>
               ))}
           </select>

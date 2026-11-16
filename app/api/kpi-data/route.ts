@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
       r.metric,
       Number(r.value),
     ]);
-    let info: { fileName?: string; uploadedAt?: string } = {};
+    let info: { fileName?: string; uploadedAt?: string; incomplete?: Record<string, string> } = {};
     try {
       if (meta.rows[0]?.value) info = JSON.parse(meta.rows[0].value);
     } catch {}
@@ -48,6 +48,8 @@ export async function GET(req: NextRequest) {
       rows,
       fileName: info.fileName ?? "",
       uploadedAt: info.uploadedAt ?? "",
+      // Chỉ KPI tuần mới có: các tuần thiếu dữ liệu (key → dải ngày thực).
+      incomplete: col === "period" ? info.incomplete ?? {} : {},
     });
   } catch (e) {
     console.error("kpi-data GET error:", e);
@@ -60,7 +62,12 @@ export async function GET(req: NextRequest) {
 // Upsert một lô rows. Trùng (partner_id, month, metric) → ghi đè giá trị.
 export async function POST(req: NextRequest) {
   await initDB();
-  let body: { rows?: unknown; fileName?: string };
+  let body: {
+    rows?: unknown;
+    fileName?: string;
+    importedWeeks?: unknown;
+    incomplete?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
@@ -120,12 +127,35 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.fileName) {
+      // Gộp danh sách tuần thiếu dữ liệu: tuần nào có trong lần import này thì
+      // bỏ trạng thái cũ, rồi thêm lại nếu vẫn thiếu → tuần import đủ sẽ hết "!".
+      let incomplete: Record<string, string> = {};
+      if (col === "period") {
+        const prev = await client.query(`SELECT value FROM metadata WHERE key = $1`, [metaKey]);
+        try {
+          const o = JSON.parse(prev.rows[0]?.value ?? "{}");
+          if (o.incomplete && typeof o.incomplete === "object") incomplete = o.incomplete;
+        } catch {}
+        const imported = Array.isArray(body.importedWeeks)
+          ? body.importedWeeks.map(String)
+          : [];
+        for (const k of imported) delete incomplete[k];
+        if (body.incomplete && typeof body.incomplete === "object") {
+          for (const [k, v] of Object.entries(body.incomplete as Record<string, unknown>)) {
+            if (/^\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}$/.test(k)) incomplete[k] = String(v);
+          }
+        }
+      }
       await client.query(
         `INSERT INTO metadata (key, value) VALUES ($1, $2)
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
         [
           metaKey,
-          JSON.stringify({ fileName: body.fileName, uploadedAt: new Date().toISOString() }),
+          JSON.stringify({
+            fileName: body.fileName,
+            uploadedAt: new Date().toISOString(),
+            ...(col === "period" ? { incomplete } : {}),
+          }),
         ]
       );
     }
